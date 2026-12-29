@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CheckmateOrChaos — Шахматы без правил</title>
+  <link rel="stylesheet" href="src/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">♚</span>
+        <div>
+          <h1>CheckmateOrChaos</h1>
+          <p class="subtitle">Классическая база • Скоро: полный хаос</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="pill coin-pill" title="Монеты для будущего магазина способностей">
+          <span class="coin-dot"></span>
+          <span id="coins-white">0</span>
+          <span class="sep">/</span>
+          <span id="coins-black">0</span>
+        </div>
+        <button id="btn-new-game" class="btn btn-primary" type="button">Новая игра</button>
+      </div>
+    </header>
+
+    <main class="game-layout">
+      <section class="board-section">
+        <div class="player-bar" id="bar-black">
+          <div class="player-info">
+            <span class="player-swatch black"></span>
+            <span class="player-name">Чёрные</span>
+            <span class="turn-tag" id="turn-black">Ход</span>
+          </div>
+          <div class="captured-row" id="captured-by-black"></div>
+        </div>
+
+        <div class="board-frame">
+          <div id="board" class="chess-board" aria-label="Шахматная доска"></div>
+          <div id="status-banner" class="status-banner hidden"></div>
+        </div>
+
+        <div class="player-bar" id="bar-white">
+          <div class="player-info">
+            <span class="player-swatch white"></span>
+            <span class="player-name">Белые</span>
+            <span class="turn-tag active" id="turn-white">Ход</span>
+          </div>
+          <div class="captured-row" id="captured-by-white"></div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="card">
+          <div class="card-title">Стиль доски</div>
+          <div class="theme-grid" id="theme-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Действия</div>
+          <div class="actions-row">
+            <button id="btn-undo" class="btn btn-secondary" type="button">Отменить ход</button>
+            <button id="btn-flip" class="btn btn-secondary" type="button">Перевернуть</button>
+          </div>
+        </div>
+
+        <div class="card ability-card">
+          <div class="card-title">
+            Магазин способностей
+            <span class="soon-badge">скоро</span>
+          </div>
+          <p class="muted-text">Архитектура монет и инвентаря уже подключена. На следующем этапе здесь появится магазин безумных одноразовых штук вроде сброса «Пианино».</p>
+          <div id="ability-slot-list" class="ability-slots"></div>
+        </div>
+
+        <div class="card history-card">
+          <div class="card-title">Ходы</div>
+          <div id="move-list" class="move-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="promotion-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <h2>Превращение пешки</h2>
+      <p class="muted-text">Выберите фигуру</p>
+      <div id="promotion-choices" class="promotion-choices"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
