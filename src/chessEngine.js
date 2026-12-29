@@ -1,10 +1,17 @@
-// Ядро классических шахмат для CheckmateOrChaos
-// Полная поддержка: все ходы, взятия, шах, мат, пат, рокировка, взятие на проходе, превращение.
-// Архитектура включает задел под монеты, инвентарь и одноразовые способности.
+// Ядро классических шахмат + магазин и одноразовые способности для CheckmateOrChaos
 
 export const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
 const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+export const ABILITIES_CATALOG = {
+  piano: {
+    id: 'piano',
+    name: 'Пианино',
+    cost: 3,
+    desc: 'Сбрось рояль на любую вражескую пешку и мгновенно размажь её (-1 заряд).',
+  },
+};
 
 export function cloneBoard(board) {
   return board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
@@ -25,6 +32,9 @@ export function opponent(color) {
 export class ChessEngine {
   constructor() {
     this.abilitiesRegistry = new Map();
+    for (const def of Object.values(ABILITIES_CATALOG)) {
+      this.registerAbility(def.id, def);
+    }
     this.reset();
   }
 
@@ -32,18 +42,18 @@ export class ChessEngine {
     this.board = this.createInitialBoard();
     this.turn = 'w';
     this.castling = { wK: true, wQ: true, bK: true, bQ: true };
-    this.enPassant = null; // { r, c } целевая клетка взятия на проходе
+    this.enPassant = null;
     this.halfMoveClock = 0;
     this.fullMoveNumber = 1;
     this.history = [];
-    this.captured = { w: [], b: [] }; // w: фигуры, которые забрали белые
+    this.captured = { w: [], b: [] };
     this.lastMove = null;
-    this.status = 'playing'; // playing | check | checkmate | stalemate
+    this.status = 'playing'; // playing | check | checkmate | stalemate | draw50
     this.winner = null;
 
-    // Задел под хаос-режим и магазин
-    this.coins = { w: 0, b: 0 };
-    this.inventory = { w: [], b: [] };
+    // Стартовый задел монет для теста магазина + инвентарь зарядов
+    this.coins = { w: 3, b: 3 };
+    this.inventory = { w: { piano: 0 }, b: { piano: 0 } };
   }
 
   createInitialBoard() {
@@ -58,13 +68,65 @@ export class ChessEngine {
     return board;
   }
 
-  // API для будущего магазина способностей
   registerAbility(id, definition) {
     this.abilitiesRegistry.set(id, definition);
   }
 
   addCoins(color, amount) {
     this.coins[color] = Math.max(0, this.coins[color] + amount);
+  }
+
+  buyAbility(color, abilityId) {
+    const def = this.abilitiesRegistry.get(abilityId);
+    if (!def) return { ok: false, reason: 'unknown' };
+    if (this.coins[color] < def.cost) return { ok: false, reason: 'funds' };
+    this.coins[color] -= def.cost;
+    this.inventory[color][abilityId] = (this.inventory[color][abilityId] || 0) + 1;
+    return { ok: true };
+  }
+
+  canUsePianoOn(r, c, userColor = this.turn) {
+    if (this.status === 'checkmate' || this.status === 'stalemate' || this.status === 'draw50') return false;
+    if ((this.inventory[userColor]?.piano || 0) <= 0) return false;
+    if (!inBounds(r, c)) return false;
+    const cell = this.board[r][c];
+    return Boolean(cell && cell.color === opponent(userColor) && cell.type === 'p');
+  }
+
+  usePianoOnPawn(r, c) {
+    const color = this.turn;
+    if (!this.canUsePianoOn(r, c, color)) return { ok: false, reason: 'invalid_target' };
+
+    const snapshot = {
+      board: cloneBoard(this.board),
+      turn: this.turn,
+      castling: { ...this.castling },
+      enPassant: this.enPassant ? { ...this.enPassant } : null,
+      halfMoveClock: this.halfMoveClock,
+      fullMoveNumber: this.fullMoveNumber,
+      captured: { w: [...this.captured.w], b: [...this.captured.b] },
+      lastMove: this.lastMove ? { ...this.lastMove } : null,
+      status: this.status,
+      winner: this.winner,
+      coins: { ...this.coins },
+      inventory: { w: { ...this.inventory.w }, b: { ...this.inventory.b } },
+      notation: `🎹x${coordToAlg(r, c)}`,
+    };
+
+    const target = this.board[r][c];
+    this.board[r][c] = null;
+    this.captured[color].push(target.type);
+    this.inventory[color].piano -= 1;
+    this.enPassant = null;
+    this.halfMoveClock = 0;
+    this.lastMove = { from: { r, c }, to: { r, c }, chaos: 'piano' };
+
+    if (color === 'b') this.fullMoveNumber += 1;
+    this.turn = opponent(color);
+    this.updateStatus();
+
+    this.history.push(snapshot);
+    return { ok: true, target };
   }
 
   findKing(color, board = this.board) {
@@ -78,7 +140,6 @@ export class ChessEngine {
   }
 
   isSquareAttacked(r, c, byColor, board = this.board) {
-    // Пешки
     const pawnRow = byColor === 'w' ? r + 1 : r - 1;
     for (const dc of [-1, 1]) {
       const pc = c + dc;
@@ -88,7 +149,6 @@ export class ChessEngine {
       }
     }
 
-    // Кони
     const knightJumps = [
       [-2, -1], [-2, 1], [-1, -2], [-1, 2],
       [1, -2], [1, 2], [2, -1], [2, 1],
@@ -102,7 +162,6 @@ export class ChessEngine {
       }
     }
 
-    // Прямые (ладья / ферзь)
     const ortho = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     for (const [dr, dc] of ortho) {
       let nr = r + dr;
@@ -118,7 +177,6 @@ export class ChessEngine {
       }
     }
 
-    // Диагонали (слон / ферзь)
     const diag = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
     for (const [dr, dc] of diag) {
       let nr = r + dr;
@@ -134,7 +192,6 @@ export class ChessEngine {
       }
     }
 
-    // Король
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
         if (dr === 0 && dc === 0) continue;
@@ -182,9 +239,7 @@ export class ChessEngine {
 
       if (inBounds(oneR, c) && !this.board[oneR][c]) {
         if (oneR === promoRow) {
-          for (const promo of ['q', 'r', 'b', 'n']) {
-            pushMove(oneR, c, { promotion: promo });
-          }
+          for (const promo of ['q', 'r', 'b', 'n']) pushMove(oneR, c, { promotion: promo });
         } else {
           pushMove(oneR, c);
         }
@@ -200,9 +255,7 @@ export class ChessEngine {
         const target = this.board[oneR][nc];
         if (target && target.color !== color) {
           if (oneR === promoRow) {
-            for (const promo of ['q', 'r', 'b', 'n']) {
-              pushMove(oneR, nc, { promotion: promo });
-            }
+            for (const promo of ['q', 'r', 'b', 'n']) pushMove(oneR, nc, { promotion: promo });
           } else {
             pushMove(oneR, nc);
           }
@@ -253,7 +306,6 @@ export class ChessEngine {
         }
       }
 
-      // Рокировка
       const row = color === 'w' ? 7 : 0;
       const enemy = opponent(color);
       if (r === row && c === 4 && !this.isSquareAttacked(row, 4, enemy)) {
@@ -284,9 +336,7 @@ export class ChessEngine {
     const moving = next[move.from.r][move.from.c];
     next[move.from.r][move.from.c] = null;
 
-    if (move.enPassant) {
-      next[move.from.r][move.to.c] = null;
-    }
+    if (move.enPassant) next[move.from.r][move.to.c] = null;
 
     if (move.castle === 'K') {
       const row = move.from.r;
@@ -322,9 +372,7 @@ export class ChessEngine {
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const p = this.board[r][c];
-        if (p && p.color === color) {
-          all.push(...this.getLegalMovesForSquare(r, c));
-        }
+        if (p && p.color === color) all.push(...this.getLegalMovesForSquare(r, c));
       }
     }
     this.turn = savedTurn;
@@ -355,6 +403,7 @@ export class ChessEngine {
       status: this.status,
       winner: this.winner,
       coins: { ...this.coins },
+      inventory: { w: { ...this.inventory.w }, b: { ...this.inventory.b } },
       notation: '',
     };
 
@@ -362,11 +411,9 @@ export class ChessEngine {
 
     if (move.captured) {
       this.captured[this.turn].push(move.captured);
-      // Награда монетами за взятие (задел под магазин)
       this.addCoins(this.turn, PIECE_VALUES[move.captured] || 1);
     }
 
-    // Обновляем права рокировки
     if (move.piece === 'k') {
       if (this.turn === 'w') { this.castling.wK = false; this.castling.wQ = false; }
       else { this.castling.bK = false; this.castling.bQ = false; }
@@ -376,7 +423,6 @@ export class ChessEngine {
     if (move.from.r === 0 && move.from.c === 0 || move.to.r === 0 && move.to.c === 0) this.castling.bQ = false;
     if (move.from.r === 0 && move.from.c === 7 || move.to.r === 0 && move.to.c === 7) this.castling.bK = false;
 
-    // Обновляем взятие на проходе
     if (move.doublePawn) {
       const dir = this.turn === 'w' ? -1 : 1;
       this.enPassant = { r: move.from.r + dir, c: move.from.c };
@@ -390,11 +436,15 @@ export class ChessEngine {
     this.lastMove = { from: move.from, to: move.to };
     let notation = this.formatNotation(move);
 
+    const mover = this.turn;
     this.turn = opponent(this.turn);
     this.updateStatus();
 
     if (this.status === 'checkmate') notation += '#';
-    else if (this.status === 'check') notation += '+';
+    else if (this.status === 'check') {
+      notation += '+';
+      this.addCoins(mover, 1);
+    }
 
     snapshot.notation = notation;
     this.history.push(snapshot);
@@ -412,6 +462,9 @@ export class ChessEngine {
         this.status = 'stalemate';
         this.winner = null;
       }
+    } else if (this.halfMoveClock >= 100) {
+      this.status = 'draw50';
+      this.winner = null;
     } else if (inCheck) {
       this.status = 'check';
       this.winner = null;
@@ -435,6 +488,7 @@ export class ChessEngine {
     this.status = last.status;
     this.winner = last.winner;
     this.coins = last.coins;
+    this.inventory = last.inventory;
     return true;
   }
 }

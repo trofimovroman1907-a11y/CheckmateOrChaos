@@ -1,5 +1,5 @@
-import { ChessEngine, FILES } from './chessEngine.js';
-import { getPieceSVG } from './pieces.js';
+import { ChessEngine, FILES, ABILITIES_CATALOG, opponent } from './chessEngine.js';
+import { getPieceSVG, getPianoSVG } from './pieces.js';
 
 const BOARD_THEMES = [
   { id: 'wood', name: 'Классическое дерево', light: '#f0d9b5', dark: '#b58863', frame: '#5c4033' },
@@ -11,10 +11,12 @@ const BOARD_THEMES = [
 
 const engine = new ChessEngine();
 
-let selected = null; // { r, c }
+let selected = null;
 let legalMoves = [];
 let flipped = false;
 let pendingPromotion = null;
+let armedAbility = null; // null | 'piano'
+let pendingPianoEffect = null; // { r, c }
 
 const boardEl = document.getElementById('board');
 const statusBanner = document.getElementById('status-banner');
@@ -29,6 +31,10 @@ const themeGridEl = document.getElementById('theme-grid');
 const promoModal = document.getElementById('promotion-modal');
 const promoChoices = document.getElementById('promotion-choices');
 const abilitySlotList = document.getElementById('ability-slot-list');
+const chaosHintEl = document.getElementById('chaos-hint');
+const shopModal = document.getElementById('shop-modal');
+const shopItemsEl = document.getElementById('shop-items');
+const shopBalanceText = document.getElementById('shop-balance-text');
 
 function applyTheme(themeId) {
   const theme = BOARD_THEMES.find((t) => t.id === themeId) || BOARD_THEMES[0];
@@ -62,10 +68,34 @@ function initThemes() {
   applyTheme(saved);
 }
 
-function initAbilitySlots() {
-  abilitySlotList.innerHTML = ['Слот 1', 'Слот 2', 'Слот 3']
-    .map((label) => `<div class="ability-slot">${label}</div>`)
-    .join('');
+function renderShop() {
+  const color = engine.turn;
+  const label = color === 'w' ? 'Белые' : 'Чёрные';
+  shopBalanceText.textContent = `Ход: ${label} • Баланс: ${engine.coins[color]} монет`;
+  shopItemsEl.innerHTML = '';
+
+  for (const item of Object.values(ABILITIES_CATALOG)) {
+    const row = document.createElement('div');
+    row.className = 'shop-item';
+    const charges = engine.inventory[color][item.id] || 0;
+    const canAfford = engine.coins[color] >= item.cost;
+    row.innerHTML = `
+      <div class="shop-icon">${getPianoSVG()}</div>
+      <div class="shop-meta">
+        <div class="shop-title">${item.name} · ${item.cost}🪙</div>
+        <p class="muted-text">${item.desc} Зарядов: ${charges}</p>
+      </div>
+      <button class="btn btn-primary" type="button" ${canAfford ? '' : 'disabled'}>Купить</button>
+    `;
+    row.querySelector('button').addEventListener('click', () => {
+      const res = engine.buyAbility(color, item.id);
+      if (res.ok) {
+        renderAll();
+        renderShop();
+      }
+    });
+    shopItemsEl.appendChild(row);
+  }
 }
 
 function renderBoard() {
@@ -90,13 +120,10 @@ function renderBoard() {
           sq.classList.add('last-move');
         }
       }
-
-      if (selected && selected.r === r && selected.c === c) {
-        sq.classList.add('selected');
-      }
-
-      if (checkedKing && checkedKing.r === r && checkedKing.c === c) {
-        sq.classList.add('in-check');
+      if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
+      if (checkedKing && checkedKing.r === r && checkedKing.c === c) sq.classList.add('in-check');
+      if (armedAbility === 'piano' && engine.canUsePianoOn(r, c, engine.turn)) {
+        sq.classList.add('piano-target');
       }
 
       if (vj === 0) {
@@ -128,14 +155,39 @@ function renderBoard() {
         sq.appendChild(marker);
       }
 
+      if (pendingPianoEffect && pendingPianoEffect.r === r && pendingPianoEffect.c === c) {
+        const drop = document.createElement('div');
+        drop.className = 'piano-drop';
+        drop.innerHTML = getPianoSVG();
+        sq.appendChild(drop);
+      }
+
       sq.addEventListener('click', () => handleSquareClick(r, c));
       boardEl.appendChild(sq);
     }
   }
+  pendingPianoEffect = null;
 }
 
 function handleSquareClick(r, c) {
-  if (engine.status === 'checkmate' || engine.status === 'stalemate' || pendingPromotion) return;
+  if (engine.status === 'checkmate' || engine.status === 'stalemate' || engine.status === 'draw50' || pendingPromotion) return;
+
+  if (armedAbility === 'piano') {
+    if (engine.canUsePianoOn(r, c, engine.turn)) {
+      const res = engine.usePianoOnPawn(r, c);
+      if (res.ok) {
+        armedAbility = null;
+        selected = null;
+        legalMoves = [];
+        pendingPianoEffect = { r, c };
+        renderAll();
+      }
+    } else {
+      armedAbility = null;
+      renderAll();
+    }
+    return;
+  }
 
   const matching = legalMoves.filter((m) => m.to.r === r && m.to.c === c);
   if (matching.length > 0) {
@@ -190,9 +242,38 @@ function executeMove(move) {
   renderAll();
 }
 
+function renderAbilities() {
+  const color = engine.turn;
+  const pianoCharges = engine.inventory[color]?.piano || 0;
+  chaosHintEl.textContent = armedAbility === 'piano' ? 'цель!' : (pianoCharges > 0 ? 'готово' : 'пусто');
+
+  abilitySlotList.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `ability-slot-btn ${armedAbility === 'piano' ? 'armed' : ''} ${pianoCharges === 0 ? 'empty' : ''}`;
+  btn.innerHTML = `<span>🎹 Пианино</span><span>${pianoCharges} заряд(а)</span>`;
+  btn.disabled = pianoCharges === 0;
+  btn.addEventListener('click', () => {
+    armedAbility = armedAbility === 'piano' ? null : 'piano';
+    selected = null;
+    legalMoves = [];
+    renderAll();
+  });
+  abilitySlotList.appendChild(btn);
+
+  const slot2 = document.createElement('div');
+  slot2.className = 'ability-slot-btn empty';
+  slot2.textContent = 'Слот 2';
+  const slot3 = document.createElement('div');
+  slot3.className = 'ability-slot-btn empty';
+  slot3.textContent = 'Слот 3';
+  abilitySlotList.append(slot2, slot3);
+}
+
 function renderHUD() {
-  turnWhiteEl.classList.toggle('active', engine.turn === 'w' && engine.status !== 'checkmate' && engine.status !== 'stalemate');
-  turnBlackEl.classList.toggle('active', engine.turn === 'b' && engine.status !== 'checkmate' && engine.status !== 'stalemate');
+  const ended = engine.status === 'checkmate' || engine.status === 'stalemate' || engine.status === 'draw50';
+  turnWhiteEl.classList.toggle('active', engine.turn === 'w' && !ended);
+  turnBlackEl.classList.toggle('active', engine.turn === 'b' && !ended);
   coinsWhiteEl.textContent = engine.coins.w;
   coinsBlackEl.textContent = engine.coins.b;
 
@@ -221,6 +302,9 @@ function renderHUD() {
   } else if (engine.status === 'stalemate') {
     statusBanner.textContent = 'Пат! Ничья';
     statusBanner.classList.remove('hidden');
+  } else if (engine.status === 'draw50') {
+    statusBanner.textContent = 'Ничья (правило 50 ходов)';
+    statusBanner.classList.remove('hidden');
   } else {
     statusBanner.classList.add('hidden');
   }
@@ -228,13 +312,21 @@ function renderHUD() {
 
 function renderAll() {
   renderBoard();
+  renderAbilities();
   renderHUD();
 }
+
+document.getElementById('btn-shop').addEventListener('click', () => {
+  renderShop();
+  shopModal.classList.remove('hidden');
+});
+document.getElementById('btn-close-shop').addEventListener('click', () => shopModal.classList.add('hidden'));
 
 document.getElementById('btn-new-game').addEventListener('click', () => {
   engine.reset();
   selected = null;
   legalMoves = [];
+  armedAbility = null;
   renderAll();
 });
 
@@ -242,6 +334,7 @@ document.getElementById('btn-undo').addEventListener('click', () => {
   if (engine.undo()) {
     selected = null;
     legalMoves = [];
+    armedAbility = null;
     renderAll();
   }
 });
@@ -252,5 +345,4 @@ document.getElementById('btn-flip').addEventListener('click', () => {
 });
 
 initThemes();
-initAbilitySlots();
 renderAll();

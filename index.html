@@ -13,17 +13,18 @@
         <span class="brand-badge">♚</span>
         <div>
           <h1>CheckmateOrChaos</h1>
-          <p class="subtitle">Классическая база • Скоро: полный хаос</p>
+          <p class="subtitle">Классика + магазин хаоса • v0.2</p>
         </div>
       </div>
 
       <div class="hud-stats">
-        <div class="pill coin-pill" title="Монеты для будущего магазина способностей">
+        <div class="pill coin-pill" title="Монеты: Белые / Чёрные">
           <span class="coin-dot"></span>
           <span id="coins-white">0</span>
           <span class="sep">/</span>
           <span id="coins-black">0</span>
         </div>
+        <button id="btn-shop" class="btn btn-secondary" type="button">Магазин</button>
         <button id="btn-new-game" class="btn btn-primary" type="button">Новая игра</button>
       </div>
     </header>
@@ -70,10 +71,9 @@
 
         <div class="card ability-card">
           <div class="card-title">
-            Магазин способностей
-            <span class="soon-badge">скоро</span>
+            Заряды хаоса
+            <span class="soon-badge" id="chaos-hint">готов</span>
           </div>
-          <p class="muted-text">Архитектура монет и инвентаря уже подключена. На следующем этапе здесь появится магазин безумных одноразовых штук вроде сброса «Пианино».</p>
           <div id="ability-slot-list" class="ability-slots"></div>
         </div>
 
@@ -83,6 +83,17 @@
         </div>
       </aside>
     </main>
+  </div>
+
+  <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-box shop-box">
+      <div class="modal-head">
+        <h2>Магазин способностей</h2>
+        <button id="btn-close-shop" class="btn btn-secondary" type="button">✕</button>
+      </div>
+      <p class="muted-text" id="shop-balance-text">Баланс: 0 монет</p>
+      <div id="shop-items" class="shop-items"></div>
+    </div>
   </div>
 
   <div id="promotion-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">

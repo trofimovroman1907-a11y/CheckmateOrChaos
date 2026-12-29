@@ -1,5 +1,5 @@
 // Кастомные объёмные SVG-фигуры для CheckmateOrChaos
-// Градиенты, блики, чёткий силуэт и читаемость на любой теме доски.
+// Градиенты, блики, чёткий силуэт и уникальные ID для безопасного рендера.
 
 const PALETTES = {
   w: {
@@ -20,6 +20,8 @@ const PALETTES = {
   },
 };
 
+let gradSeq = 0;
+
 function defs(id, p) {
   return `
     <defs>
@@ -37,7 +39,7 @@ function defs(id, p) {
 
 export function getPieceSVG(type, color) {
   const p = PALETTES[color];
-  const id = `${type}-${color}`;
+  const id = `${type}-${color}-${++gradSeq}`;
   const d = defs(id, p);
   const fill = `url(#g-${id})`;
   const st = p.stroke;
@@ -88,4 +90,20 @@ export function getPieceSVG(type, color) {
   };
 
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${d}${shapes[type]}</svg>`;
+}
+
+export function getPianoSVG() {
+  return `
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <ellipse cx="50" cy="84" rx="36" ry="8" fill="rgba(0,0,0,0.32)"/>
+      <path d="M16 64 C16 40 34 26 62 26 C78 26 86 35 86 46 C86 58 76 66 64 66 L22 72 Z" fill="#18181b" stroke="#09090b" stroke-width="3.2" stroke-linejoin="round"/>
+      <path d="M24 58 C28 42 42 33 62 33" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+      <rect x="18" y="65" width="54" height="14" rx="3" fill="#fafaf9" stroke="#09090b" stroke-width="3"/>
+      <rect x="25" y="65" width="6" height="8" fill="#18181b"/>
+      <rect x="35" y="65" width="6" height="8" fill="#18181b"/>
+      <rect x="49" y="65" width="6" height="8" fill="#18181b"/>
+      <rect x="59" y="65" width="6" height="8" fill="#18181b"/>
+      <rect x="22" y="78" width="7" height="12" rx="2" fill="#27272a"/>
+      <rect x="62" y="78" width="7" height="12" rx="2" fill="#27272a"/>
+    </svg>`;
 }
