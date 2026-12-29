@@ -1,0 +1,15 @@
+{
+  "name": "checkmate-or-chaos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CheckmateOrChaos — Шахматы без правил (Web + Android APK)",
+  "scripts": {
+    "cap:init": "npx cap add android",
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  }
+}

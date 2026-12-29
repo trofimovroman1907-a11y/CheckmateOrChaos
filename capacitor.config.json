@@ -1,0 +1,9 @@
+{
+  "appId": "com.muibd.checkmateorchaos",
+  "appName": "CheckmateOrChaos",
+  "webDir": ".",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  }
+}
